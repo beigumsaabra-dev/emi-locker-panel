@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EMI Mobile Locker - Admin Panel</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      margin: 0;
+      padding: 20px;
+      color: #0f172a;
+    }
+    .container {
+      max-width: 960px;
+      margin: auto;
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+    }
+    h1 {
+      margin-top: 0;
+      margin-bottom: 6px;
+      font-size: 24px;
+    }
+    .subtitle {
+      margin-top: 0;
+      margin-bottom: 20px;
+      color: #64748b;
+      font-size: 14px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    input, select, button {
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: #2563eb;
+    }
+    button {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: #1d4ed8; }
+    button.lock-btn { background: #dc2626; }
+    button.lock-btn:hover { background: #b91c1c; }
+    button.unlock-btn { background: #16a34a; }
+    button.unlock-btn:hover { background: #15803d; }
+    button.del-btn { background: #475569; }
+    button.del-btn:hover { background: #334155; }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      padding: 12px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      font-size: 14px;
+    }
+    th {
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-locked {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .badge-unlocked {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>EMI Mobile Locker Admin</h1>
+    <p class="subtitle">Firestore <code>devices</code> collection live control panel</p>
+
+    <div class="form-grid">
+      <input type="text" id="deviceId" placeholder="Device ID (e.g. dev-001)" />
+      <input type="text" id="customerName" placeholder="Customer Name" />
+      <select id="status">
+        <option value="unlocked">Unlocked</option>
+        <option value="locked">Locked</option>
+      </select>
+      <input type="text" id="lockMessage" placeholder="Lock Message (e.g. EMI Overdue)" />
+      <button id="saveBtn">Save / Update</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Device ID</th>
+            <th>Customer Name</th>
+            <th>Status</th>
+            <th>Lock Message</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="devicesTableBody">
+          <tr><td colspan="5">Loading devices...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDNZrGXgSEQQjLeydxdPbxzOfvHDqXC2nw",
+      authDomain: "emi-mobile-locker-da45c.firebaseapp.com",
+      projectId: "emi-mobile-locker-da45c",
+      storageBucket: "emi-mobile-locker-da45c.firebasestorage.app",
+      messagingSenderId: "907766516029",
+      appId: "1:907766516029:web:ee0f8ff319fe39898e5d54",
+      measurementId: "G-R2M2MWWBFF"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const devicesCol = collection(db, "devices");
+
+    const deviceIdEl = document.getElementById("deviceId");
+    const customerNameEl = document.getElementById("customerName");
+    const statusEl = document.getElementById("status");
+    const lockMessageEl = document.getElementById("lockMessage");
+    const saveBtn = document.getElementById("saveBtn");
+    const tableBody = document.getElementById("devicesTableBody");
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text || "";
+      return div.innerHTML;
+    }
+
+    saveBtn.addEventListener("click", async () => {
+      const id = deviceIdEl.value.trim();
+      const customerName = customerNameEl.value.trim();
+      const status = statusEl.value;
+      const lockMessage = lockMessageEl.value.trim();
+
+      if (!id || !customerName) {
+        alert("Device ID aur Customer Name zaroori hain.");
+        return;
+      }
+
+      try {
+        await setDoc(doc(db, "devices", id), {
+          customerName,
+          status,
+          lockMessage,
+          updatedAt: Date.now()
+        }, { merge: true });
+
+        deviceIdEl.value = "";
+        customerNameEl.value = "";
+        lockMessageEl.value = "";
+        statusEl.value = "unlocked";
+      } catch (err) {
+        console.error(err);
+        alert("Save karne mein masla aaya: " + err.message);
+      }
+    });
+
+    onSnapshot(devicesCol, (snapshot) => {
+      tableBody.innerHTML = "";
+
+      if (snapshot.empty) {
+        tableBody.innerHTML = '<tr><td colspan="5">Abhi koi device record maujood nahi hai.</td></tr>';
+        return;
+      }
+
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        const currentStatus = data.status === "locked" ? "locked" : "unlocked";
+        const isLocked = currentStatus === "locked";
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(docSnap.id)}</strong></td>
+          <td>${escapeHtml(data.customerName || "-")}</td>
+          <td>
+            <span class="badge ${isLocked ? "badge-locked" : "badge-unlocked"}">
+              ${currentStatus}
+            </span>
+          </td>
+          <td>${escapeHtml(data.lockMessage || "-")}</td>
+          <td class="actions">
+            <button class="${isLocked ? "unlock-btn" : "lock-btn"}" onclick="toggleDeviceLock('${escapeHtml(docSnap.id)}', '${currentStatus}')">
+              ${isLocked ? "Unlock" : "Lock"}
+            </button>
+            <button class="del-btn" onclick="deleteDeviceRecord('${escapeHtml(docSnap.id)}')">
+              Delete
+            </button>
+          </td>
+        `;
+        tableBody.appendChild(tr);
+      });
+    }, (err) => {
+      console.error(err);
+      tableBody.innerHTML = `<tr><td colspan="5">Firestore error: ${escapeHtml(err.message)}</td></tr>`;
+    });
+
+    window.toggleDeviceLock = async (id, currentStatus) => {
+      const nextStatus = currentStatus === "locked" ? "unlocked" : "locked";
+      try {
+        await updateDoc(doc(db, "devices", id), {
+          status: nextStatus,
+          updatedAt: Date.now()
+        });
+      } catch (err) {
+        console.error(err);
+        alert("Status update nahi ho saka: " + err.message);
+      }
+    };
+
+    window.deleteDeviceRecord = async (id) => {
+      if (!confirm(`Kya aap "${id}" record delete karna chahte hain?`)) return;
+      try {
+        await deleteDoc(doc(db, "devices", id));
+      } catch (err) {
+        console.error(err);
+        alert("Delete karne mein masla aaya: " + err.message);
+      }
+    };
+  </script>
+</body>
+</html>
